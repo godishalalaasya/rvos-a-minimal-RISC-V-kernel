@@ -6,6 +6,12 @@ MEMORY
     RAM (rwx) : ORIGIN = 0x80000000, LENGTH = 128M
 }
 
+PHDRS
+{
+    text PT_LOAD FLAGS(5); /* Read and execute */
+    data PT_LOAD FLAGS(6); /* Read and write */
+}
+
 SECTIONS
 {
     . = ORIGIN(RAM);
@@ -14,21 +20,21 @@ SECTIONS
     {
         KEEP(*(.text.boot))
         *(.text .text.*)
-    } > RAM
+    } > RAM :text
 
     .rodata : ALIGN(8)
     {
         *(.rodata .rodata.*)
         *(.srodata .srodata.*)
-    } > RAM
+    } > RAM :text
 
-    .data : ALIGN(8)
+    .data : ALIGN(4096)
     {
         *(.data .data.*)
         *(.sdata .sdata.*)
-    } > RAM
+    } > RAM :data
 
-    .bss (NOLOAD) : ALIGN(8)
+    .bss (NOLOAD) : ALIGN(4096)
     {
         __bss_start = .;
         *(.sbss .sbss.*)
@@ -36,7 +42,7 @@ SECTIONS
         *(COMMON)
         . = ALIGN(8);
         __bss_end = .;
-    } > RAM
+    } > RAM :data
 
     __stack_top = ORIGIN(RAM) + LENGTH(RAM);
 

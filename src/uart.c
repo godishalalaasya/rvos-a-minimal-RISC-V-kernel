@@ -43,3 +43,18 @@ void uart_puts(const char *s)
         uart_putc(*s++);
     }
 }
+
+void uart_put_uint(uint64_t value)
+{
+    char digits[21];
+    int count = 0;
+
+    do {
+        digits[count++] = (char)('0' + (value % 10));
+        value /= 10;
+    } while (value != 0);
+
+    while (count > 0) {
+        uart_putc(digits[--count]);
+    }
+}

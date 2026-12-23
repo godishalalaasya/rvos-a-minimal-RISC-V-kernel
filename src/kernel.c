@@ -1,3 +1,4 @@
+#include "trap.h"
 #include "uart.h"
 
 extern void enter_supervisor(void (*entry)(void));
@@ -6,6 +7,7 @@ extern void enter_supervisor(void (*entry)(void));
 void kernel_main(void)
 {
     uart_puts("hello from supervisor mode\n");
+    trap_init();
 
     for (;;) {
         __asm__ volatile("wfi");

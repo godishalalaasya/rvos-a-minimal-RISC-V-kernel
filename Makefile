@@ -15,10 +15,10 @@ LDFLAGS := -nostdlib -T kernel.ld --gc-sections -z max-page-size=4096
 
 ASM_SRCS := $(wildcard src/*.S)
 C_SRCS := $(wildcard src/*.c)
-OBJS := $(patsubst src/%.S,$(BUILD_DIR)/%.o,$(ASM_SRCS))
-OBJS += $(patsubst src/%.c,$(BUILD_DIR)/%.o,$(C_SRCS))
+OBJS := $(patsubst src/%.S,$(BUILD_DIR)/%.S.o,$(ASM_SRCS))
+OBJS += $(patsubst src/%.c,$(BUILD_DIR)/%.c.o,$(C_SRCS))
 
-QEMU_FLAGS := -machine virt -bios none -m 128M -smp 1 -nographic
+QEMU_FLAGS := -machine virt -cpu rv64,sstc=on -bios none -m 128M -smp 1 -nographic
 QEMU_FLAGS += -kernel $(KERNEL_ELF)
 TIMEOUT ?= 5
 
@@ -29,10 +29,10 @@ all: $(KERNEL_ELF)
 $(KERNEL_ELF): $(OBJS) kernel.ld
 	$(LD) $(LDFLAGS) -o $@ $(OBJS)
 
-$(BUILD_DIR)/%.o: src/%.S | $(BUILD_DIR)
+$(BUILD_DIR)/%.S.o: src/%.S | $(BUILD_DIR)
 	$(CC) $(ASFLAGS) -c $< -o $@
 
-$(BUILD_DIR)/%.o: src/%.c | $(BUILD_DIR)
+$(BUILD_DIR)/%.c.o: src/%.c | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 $(BUILD_DIR):

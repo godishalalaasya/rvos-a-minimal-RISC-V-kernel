@@ -30,8 +30,23 @@ enter_supervisor:
     csrci mstatus, 8        # Disable interrupts while configuring mode.
     csrw mie, zero
     csrw satp, zero         # No virtual memory yet.
-    csrw medeleg, zero      # Keep traps in machine mode for now.
-    csrw mideleg, zero
+
+    # Enable supervisor timer compare (Sstc): menvcfg.STCE (bit 63).
+    li t0, 1
+    slli t0, t0, 63
+    csrs 0x30a, t0
+
+    # Allow supervisor mode to read the cycle, time and instret counters.
+    li t0, 0x7
+    csrw 0x306, t0          # mcounteren
+
+    # Delegate supervisor timer interrupt (bit 5) to supervisor mode.
+    li t0, 0x20
+    csrw 0x303, t0          # mideleg
+
+    # Delegate S-mode exceptions, except environment calls, to S-mode.
+    li t0, 0xb1ff
+    csrw 0x302, t0          # medeleg
 
     # PMP entry 0: TOR region covering the full physical address space.
     li t0, 0x3fffffffffffff
