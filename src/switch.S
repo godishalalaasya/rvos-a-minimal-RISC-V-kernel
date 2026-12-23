@@ -41,9 +41,11 @@ switch_context:
 
 # First code run by a new thread. s0 holds the entry function and
 # s1 holds its argument (loaded by switch_context).
+# The scheduler switches with interrupts disabled, so enable them here.
 thread_trampoline:
     mv a0, s0
     mv a1, s1
+    csrsi sstatus, 2
     call thread_run
 1:
     j 1b

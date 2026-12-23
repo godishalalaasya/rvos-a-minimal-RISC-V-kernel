@@ -4,6 +4,7 @@
 #define MAX_THREADS 8
 #define THREAD_STACK_SIZE 8192
 #define THREAD_NAME_LEN 16
+#define SSTATUS_SIE (1UL << 1)
 
 enum thread_state {
     THREAD_UNUSED = 0,
@@ -32,6 +33,24 @@ static struct thread threads[MAX_THREADS];
 static struct thread *current;
 static int current_index;
 
+/* Disable supervisor interrupts and return the previous SIE bit. */
+static uint64_t irq_save(void)
+{
+    uint64_t old;
+
+    __asm__ volatile("csrrci %0, sstatus, 2" : "=r"(old) : : "memory");
+    return old;
+}
+
+static void irq_restore(uint64_t old)
+{
+    if (old & SSTATUS_SIE) {
+        __asm__ volatile("csrsi sstatus, 2" : : : "memory");
+    } else {
+        __asm__ volatile("csrci sstatus, 2" : : : "memory");
+    }
+}
+
 static void copy_name(char *dst, const char *src)
 {
     int i = 0;
@@ -56,6 +75,7 @@ void thread_init(void)
 
 int thread_create(const char *name, void (*entry)(void *), void *arg)
 {
+    uint64_t flags;
     int id;
     struct thread *t;
 
@@ -63,12 +83,15 @@ int thread_create(const char *name, void (*entry)(void *), void *arg)
         return -1;
     }
 
+    flags = irq_save();
+
     for (id = 1; id < MAX_THREADS; id++) {
         if (threads[id].state == THREAD_UNUSED) {
             break;
         }
     }
     if (id == MAX_THREADS) {
+        irq_restore(flags);
         return -1;
     }
 
@@ -83,6 +106,7 @@ int thread_create(const char *name, void (*entry)(void *), void *arg)
     t->context.s[1] = (uint64_t)(uintptr_t)arg;
     t->state = THREAD_RUNNABLE;
 
+    irq_restore(flags);
     return id;
 }
 
@@ -98,8 +122,9 @@ static struct thread *pick_next(void)
     return 0;
 }
 
-static void schedule(void)
+void schedule(void)
 {
+    uint64_t flags = irq_save();
     struct thread *prev = current;
     struct thread *next;
 
@@ -119,6 +144,8 @@ static void schedule(void)
     if (next != prev) {
         switch_context(&prev->context, &next->context);
     }
+
+    irq_restore(flags);
 }
 
 void yield(void)

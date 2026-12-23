@@ -1,4 +1,5 @@
 #include <stdint.h>
+#include "thread.h"
 #include "trap.h"
 #include "uart.h"
 
@@ -70,6 +71,7 @@ void trap_handler(struct trapframe *tf)
         (scause & ~SCAUSE_INTERRUPT) == SCAUSE_TIMER_INT) {
         write_stimecmp(read_time() + TIMER_INTERVAL);
         ticks++;
+        schedule(); /* Time slice expired: preempt the current thread. */
         return;
     }
 
