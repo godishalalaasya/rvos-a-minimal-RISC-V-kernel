@@ -6,9 +6,10 @@ with no external libraries.
 
 ## Status
 
-Step 1 (project setup) is complete. The build produces an ELF kernel and QEMU
-loads it at `0x80000000`. The current entry stub only parks the hart; UART
-output arrives in the next step.
+Step 2 (boot and UART hello) is complete. The boot code sets up a stack,
+clears `.bss`, and calls `kernel_main`. The kernel initializes the
+16550-compatible UART0 and prints `hello`; it then parks the hart in an idle
+loop.
 
 ## Requirements
 
@@ -33,14 +34,16 @@ make run TIMEOUT=2
 make clean
 ```
 
-The build is quiet on success. `make run` loads the kernel directly on the
-QEMU `virt` machine with no firmware. After the timeout it prints:
+The kernel runs directly in machine mode on QEMU's `virt` machine with no
+firmware. `make run TIMEOUT=2` should print `hello`, followed by the timeout
+message from the Makefile:
 
 ```text
-[rvos] QEMU stopped after 5s
+hello
+[rvos] QEMU stopped after 2s
 ```
 
-No serial output is expected yet.
+The kernel does not shut QEMU down yet, so the timeout is expected.
 
 ## Layout
 
@@ -48,17 +51,19 @@ No serial output is expected yet.
 | --- | --- |
 | `Makefile` | Build rules, QEMU launch and timeout handling |
 | `kernel.ld` | Places the kernel at `0x80000000` in 128 MiB of RAM |
-| `src/start.S` | Temporary entry stub that halts the hart in a loop |
+| `src/start.S` | Entry code: stack, `.bss` clearing, call into C |
+| `src/kernel.c` | Kernel entry: prints `hello` and idles |
+| `src/uart.c`, `src/uart.h` | Polled output on the QEMU `virt` UART0 |
 | `.gitignore` | Keeps build output out of version control |
 
 ## Roadmap
 
-1. Project setup
-2. Boot and UART hello
-3. Machine mode to supervisor mode
-4. Traps and timer ticks
-5. Kernel threads and yielding
-6. Preemptive round-robin scheduling
-7. Interrupt-driven keyboard input
-8. Shell commands
-9. Priority scheduling
+- [x] 1. Project setup
+- [x] 2. Boot and UART hello
+- [ ] 3. Machine mode to supervisor mode
+- [ ] 4. Traps and timer ticks
+- [ ] 5. Kernel threads and yielding
+- [ ] 6. Preemptive round-robin scheduling
+- [ ] 7. Interrupt-driven keyboard input
+- [ ] 8. Shell commands
+- [ ] 9. Priority scheduling
