@@ -6,11 +6,13 @@ with no external libraries.
 
 ## Status
 
-Step 9 (priority scheduling) is complete. Each thread has a priority from 1
-to 8, and higher values run first. The scheduler picks the
-highest-priority runnable thread and rotates round-robin among threads tied
-at that priority. The shell supports `help`, `ps`, `uptime`, `prio`, and
-`halt`. `ps` shows each thread's priority, and `prio` compares equal
+All nine roadmap steps are complete. Each thread has a priority from 1 to
+8, and higher values run first. The scheduler picks the highest-priority
+runnable thread and rotates round-robin among threads tied at that
+priority. Strict priorities let a runnable high-priority thread hold the
+CPU, so the `prio` demo lets its high-priority worker exit before the
+low-priority worker runs. The shell supports `help`, `ps`, `uptime`, `prio`,
+and `halt`. `ps` shows each thread's priority, and `prio` compares equal
 priorities (two workers share the CPU in alternating bursts) with unequal
 priorities (a priority-2 worker runs to completion before a priority-1
 worker starts). Input is interrupt-driven through UART0 and the PLIC, timer
@@ -101,6 +103,9 @@ preemption rotates between them and their lines arrive in alternating
 bursts. Exact burst boundaries vary with timing. In the second phase, `H`
 has priority 2 and `L` has priority 1, so the scheduler keeps choosing `H`
 even when a timer interrupt preempts it. `L` prints only after `H` exits.
+Because scheduling is strictly priority-based, a high-priority thread that
+never blocks could starve lower-priority threads; the demo avoids
+permanent starvation by letting `H` finish after four lines.
 
 `halt` writes the QEMU test-finisher pass value and exits QEMU cleanly, so
 the timeout wrapper is not needed for a normal shutdown. For a scripted
