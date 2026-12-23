@@ -70,9 +70,6 @@ void trap_handler(struct trapframe *tf)
         (scause & ~SCAUSE_INTERRUPT) == SCAUSE_TIMER_INT) {
         write_stimecmp(read_time() + TIMER_INTERVAL);
         ticks++;
-        uart_puts("tick ");
-        uart_put_uint(ticks);
-        uart_putc('\n');
         return;
     }
 
