@@ -16,6 +16,7 @@ struct thread {
     uint8_t stack[THREAD_STACK_SIZE] __attribute__((aligned(16)));
     char name[THREAD_NAME_LEN];
     enum thread_state state;
+    int priority; /* Higher numbers run first; ties rotate round-robin. */
 };
 
 extern void switch_context(struct context *old, struct context *next);
@@ -60,6 +61,7 @@ static void copy_name(char *dst, const char *src)
 void thread_init(void)
 {
     copy_name(threads[0].name, "main");
+    threads[0].priority = THREAD_PRIORITY_DEFAULT;
     threads[0].state = THREAD_RUNNING;
     current = &threads[0];
     current_index = 0;
@@ -67,11 +69,18 @@ void thread_init(void)
 
 int thread_create(const char *name, void (*entry)(void *), void *arg)
 {
+    return thread_create_priority(name, entry, arg, THREAD_PRIORITY_DEFAULT);
+}
+
+int thread_create_priority(const char *name, void (*entry)(void *), void *arg,
+                           int priority)
+{
     uint64_t flags;
     int id;
     struct thread *t;
 
-    if (entry == 0) {
+    if (entry == 0 || priority < THREAD_PRIORITY_MIN ||
+        priority > THREAD_PRIORITY_MAX) {
         return -1;
     }
 
@@ -96,22 +105,30 @@ int thread_create(const char *name, void (*entry)(void *), void *arg)
     }
     t->context.s[0] = (uint64_t)(uintptr_t)entry;
     t->context.s[1] = (uint64_t)(uintptr_t)arg;
+    t->priority = priority;
     t->state = THREAD_RUNNABLE;
 
     irq_restore(flags);
     return id;
 }
 
+/* Pick the highest-priority runnable thread; ties keep round-robin order. */
 static struct thread *pick_next(void)
 {
+    struct thread *best = 0;
+
     for (int step = 1; step <= MAX_THREADS; step++) {
         int idx = (current_index + step) % MAX_THREADS;
+        struct thread *t = &threads[idx];
 
-        if (threads[idx].state == THREAD_RUNNABLE) {
-            return &threads[idx];
+        if (t->state != THREAD_RUNNABLE) {
+            continue;
+        }
+        if (best == 0 || t->priority > best->priority) {
+            best = t;
         }
     }
-    return 0;
+    return best;
 }
 
 void schedule(void)
@@ -158,6 +175,7 @@ int thread_snapshot(struct thread_info *out, int max)
         out[count].id = i;
         copy_name(out[count].name, threads[i].name);
         out[count].state = threads[i].state;
+        out[count].priority = threads[i].priority;
         count++;
     }
 

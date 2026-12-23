@@ -6,9 +6,40 @@
 
 #define SHELL_LINE_SIZE 80
 
+#define DEMO_PRINT_PERIOD 400000UL /* 40 ms at the 10 MHz timebase */
+#define DEMO_LINES 4
+#define DEMO_PRIORITY_LOW 1
+#define DEMO_PRIORITY_HIGH 2
+#define SSTATUS_SIE (1UL << 1)
+
 /* QEMU virt test finisher: writing the pass code exits QEMU successfully. */
 #define QEMU_TEST_FINISHER 0x100000UL
 #define QEMU_TEST_PASS 0x5555U
+
+static volatile int demo_remaining;
+
+static uint64_t irq_lock(void)
+{
+    uint64_t old;
+
+    __asm__ volatile("csrrci %0, sstatus, 2" : "=r"(old) : : "memory");
+    return old;
+}
+
+static void irq_unlock(uint64_t old)
+{
+    if (old & SSTATUS_SIE) {
+        __asm__ volatile("csrsi sstatus, 2" : : : "memory");
+    }
+}
+
+static inline uint64_t read_time(void)
+{
+    uint64_t value;
+
+    __asm__ volatile("csrr %0, 0xc01" : "=r"(value)); /* time CSR */
+    return value;
+}
 
 static int streq(const char *a, const char *b)
 {
@@ -59,6 +90,7 @@ static void shell_help(void)
               "  help    show this help\r\n"
               "  ps      list threads\r\n"
               "  uptime  show time since boot\r\n"
+              "  prio    run priority comparison\r\n"
               "  halt    stop QEMU\r\n");
 }
 
@@ -69,14 +101,80 @@ static void shell_ps(void)
 
     print_padded("ID", 4);
     print_padded("NAME", THREAD_NAME_LEN);
+    print_padded("PRIO", 5);
     uart_puts("STATE\r\n");
 
     for (int i = 0; i < count; i++) {
         print_uint_padded((uint64_t)info[i].id, 4);
         print_padded(info[i].name, THREAD_NAME_LEN);
+        print_uint_padded((uint64_t)info[i].priority, 5);
         uart_puts(thread_state_name(info[i].state));
         uart_puts("\r\n");
     }
+}
+
+/* Print a complete worker line atomically so preemption cannot split it. */
+static void demo_print(const char *label, uint64_t line)
+{
+    uint64_t flags = irq_lock();
+
+    uart_puts(label);
+    uart_putc(' ');
+    uart_put_uint(line);
+    uart_puts("\r\n");
+    irq_unlock(flags);
+}
+
+static void demo_worker_done(void)
+{
+    uint64_t flags = irq_lock();
+
+    demo_remaining--;
+    irq_unlock(flags);
+}
+
+/* CPU-bound worker: it never yields; preemption and priority pick the next. */
+static void demo_worker(void *arg)
+{
+    const char *label = (const char *)arg;
+    uint64_t next = read_time() + DEMO_PRINT_PERIOD;
+
+    for (uint64_t line = 1; line <= DEMO_LINES; line++) {
+        while (read_time() < next) {
+        }
+        demo_print(label, line);
+        next = read_time() + DEMO_PRINT_PERIOD;
+    }
+    demo_worker_done();
+}
+
+static void start_demo_worker(const char *name, const char *label, int priority)
+{
+    if (thread_create_priority(name, demo_worker, (void *)label, priority) < 0) {
+        uart_puts("priority demo: could not create worker\r\n");
+        demo_worker_done();
+    }
+}
+
+static void shell_prio(void)
+{
+    uart_puts("priority demo: equal priorities (round-robin)\r\n");
+    demo_remaining = 2;
+    start_demo_worker("demo-a", "A", DEMO_PRIORITY_LOW);
+    start_demo_worker("demo-b", "B", DEMO_PRIORITY_LOW);
+    while (demo_remaining > 0) {
+        yield();
+    }
+
+    uart_puts("priority demo: high (2) over low (1)\r\n");
+    demo_remaining = 2;
+    start_demo_worker("demo-high", "H", DEMO_PRIORITY_HIGH);
+    start_demo_worker("demo-low", "L", DEMO_PRIORITY_LOW);
+    while (demo_remaining > 0) {
+        yield();
+    }
+
+    uart_puts("priority demo: done\r\n");
 }
 
 static void shell_uptime(void)
@@ -132,6 +230,8 @@ static void run_command(char *line)
         shell_ps();
     } else if (streq(cmd, "uptime")) {
         shell_uptime();
+    } else if (streq(cmd, "prio")) {
+        shell_prio();
     } else if (streq(cmd, "halt")) {
         shell_halt();
     } else {
