@@ -6,10 +6,10 @@ with no external libraries.
 
 ## Status
 
-Step 2 (boot and UART hello) is complete. The boot code sets up a stack,
-clears `.bss`, and calls `kernel_main`. The kernel initializes the
-16550-compatible UART0 and prints `hello`; it then parks the hart in an idle
-loop.
+Step 3 (machine mode to supervisor mode) is complete. The boot code starts
+in machine mode, configures a PMP entry that allows supervisor access to all
+physical memory, and uses `mret` to enter supervisor mode at `kernel_main`.
+The two mode messages are printed over UART before the hart idles.
 
 ## Requirements
 
@@ -34,12 +34,14 @@ make run TIMEOUT=2
 make clean
 ```
 
-The kernel runs directly in machine mode on QEMU's `virt` machine with no
-firmware. `make run TIMEOUT=2` should print `hello`, followed by the timeout
-message from the Makefile:
+The kernel is loaded directly by QEMU with no firmware. It starts in machine
+mode at `0x80000000`, prints a message, opens all memory to supervisor mode
+through PMP, and switches mode. `make run TIMEOUT=2` should print both
+messages, followed by the timeout message from the Makefile:
 
 ```text
-hello
+hello from machine mode
+hello from supervisor mode
 [rvos] QEMU stopped after 2s
 ```
 
@@ -51,8 +53,8 @@ The kernel does not shut QEMU down yet, so the timeout is expected.
 | --- | --- |
 | `Makefile` | Build rules, QEMU launch and timeout handling |
 | `kernel.ld` | Places the kernel at `0x80000000` in 128 MiB of RAM |
-| `src/start.S` | Entry code: stack, `.bss` clearing, call into C |
-| `src/kernel.c` | Kernel entry: prints `hello` and idles |
+| `src/start.S` | Entry code, `.bss` clearing, machine setup and `mret` |
+| `src/kernel.c` | Machine-mode setup, then supervisor-mode entry |
 | `src/uart.c`, `src/uart.h` | Polled output on the QEMU `virt` UART0 |
 | `.gitignore` | Keeps build output out of version control |
 
@@ -60,7 +62,7 @@ The kernel does not shut QEMU down yet, so the timeout is expected.
 
 - [x] 1. Project setup
 - [x] 2. Boot and UART hello
-- [ ] 3. Machine mode to supervisor mode
+- [x] 3. Machine mode to supervisor mode
 - [ ] 4. Traps and timer ticks
 - [ ] 5. Kernel threads and yielding
 - [ ] 6. Preemptive round-robin scheduling
