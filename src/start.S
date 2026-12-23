@@ -40,8 +40,8 @@ enter_supervisor:
     li t0, 0x7
     csrw 0x306, t0          # mcounteren
 
-    # Delegate supervisor timer interrupt (bit 5) to supervisor mode.
-    li t0, 0x20
+    # Delegate supervisor timer (bit 5) and external (bit 9) interrupts.
+    li t0, 0x220
     csrw 0x303, t0          # mideleg
 
     # Delegate S-mode exceptions, except environment calls, to S-mode.

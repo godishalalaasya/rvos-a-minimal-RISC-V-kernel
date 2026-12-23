@@ -4,13 +4,16 @@
 /* QEMU virt machine: 16550-compatible UART0. */
 #define UART0_BASE 0x10000000UL
 
+#define UART_RBR 0 /* Receive buffer register (read) */
 #define UART_THR 0 /* Transmit holding register (write) */
 #define UART_IER 1 /* Interrupt enable register */
 #define UART_FCR 2 /* FIFO control register (write) */
 #define UART_LCR 3 /* Line control register */
 #define UART_LSR 5 /* Line status register */
 
-#define LSR_THRE (1U << 5) /* Transmitter holding register empty */
+#define IER_RX_AVAIL (1U << 0) /* Received data available interrupt */
+#define LSR_DR (1U << 0)       /* Receiver data ready */
+#define LSR_THRE (1U << 5)     /* Transmitter holding register empty */
 
 static inline void uart_write(unsigned long reg, uint8_t value)
 {
@@ -42,6 +45,19 @@ void uart_puts(const char *s)
     while (*s != '\0') {
         uart_putc(*s++);
     }
+}
+
+void uart_enable_rx_irq(void)
+{
+    uart_write(UART_IER, IER_RX_AVAIL);
+}
+
+int uart_read_char(void)
+{
+    if ((uart_read(UART_LSR) & LSR_DR) == 0) {
+        return -1;
+    }
+    return (int)uart_read(UART_RBR);
 }
 
 void uart_put_uint(uint64_t value)
