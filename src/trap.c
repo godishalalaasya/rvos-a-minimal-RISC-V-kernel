@@ -57,6 +57,11 @@ static void report_unexpected(struct trapframe *tf, uint64_t scause)
     }
 }
 
+uint64_t timer_ticks(void)
+{
+    return ticks;
+}
+
 void trap_init(void)
 {
     __asm__ volatile("csrw stvec, %0" : : "r"((uint64_t)(uintptr_t)trap_entry));

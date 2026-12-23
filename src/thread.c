@@ -1,16 +1,8 @@
 #include <stdint.h>
 #include "thread.h"
 
-#define MAX_THREADS 8
 #define THREAD_STACK_SIZE 8192
-#define THREAD_NAME_LEN 16
 #define SSTATUS_SIE (1UL << 1)
-
-enum thread_state {
-    THREAD_UNUSED = 0,
-    THREAD_RUNNABLE,
-    THREAD_RUNNING,
-};
 
 /* Register layout must match switch_context in switch.S. */
 struct context {
@@ -151,6 +143,38 @@ void schedule(void)
 void yield(void)
 {
     schedule();
+}
+
+/* Copy the active thread table for commands such as ps. */
+int thread_snapshot(struct thread_info *out, int max)
+{
+    uint64_t flags = irq_save();
+    int count = 0;
+
+    for (int i = 0; i < MAX_THREADS && count < max; i++) {
+        if (threads[i].state == THREAD_UNUSED) {
+            continue;
+        }
+        out[count].id = i;
+        copy_name(out[count].name, threads[i].name);
+        out[count].state = threads[i].state;
+        count++;
+    }
+
+    irq_restore(flags);
+    return count;
+}
+
+const char *thread_state_name(enum thread_state state)
+{
+    switch (state) {
+    case THREAD_RUNNABLE:
+        return "runnable";
+    case THREAD_RUNNING:
+        return "running";
+    default:
+        return "unused";
+    }
 }
 
 /* Called by thread_trampoline when a new thread runs for the first time. */
